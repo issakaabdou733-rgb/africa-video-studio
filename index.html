@@ -1,0 +1,209 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AFRICA VIDEO STUDIO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif}
+header{text-align:center;padding:25px 12px;background:#1b2940;border-bottom:3px solid #e9ae35}
+h1{color:#f4bd48;font-size:25px}
+main{max-width:650px;margin:auto;padding:15px}
+.card{background:#1c2a40;padding:18px;border-radius:14px;margin:15px 0}
+h2{color:#f4bd48;font-size:18px}
+label{display:block;margin:15px 0 7px}
+input,button{width:100%;padding:13px;border-radius:9px;font-size:15px}
+input{background:#101827;color:white;border:1px solid #65758b}
+button{background:#e9ae35;color:#101827;border:0;font-weight:bold;margin-top:12px}
+button:disabled{opacity:.5}
+canvas{width:100%;background:#000;border-radius:10px}
+p{color:#c3cede;font-size:14px;line-height:1.5}
+#status{color:#f4bd48}
+a{color:#f4bd48}
+footer{text-align:center;padding:20px;color:#9caabd}
+</style>
+</head>
+<body>
+<header>
+<h1>AFRICA VIDEO STUDIO</h1>
+<p>Ton studio de création vidéo</p>
+</header>
+
+<main>
+<section class="card">
+<h2>1. Mon projet vidéo</h2>
+<label>Titre de la vidéo</label>
+<input id="title" placeholder="Mon beau village">
+
+<label>Importer des photos</label>
+<input id="photos" type="file" accept="image/*" multiple>
+<p id="count">Aucune photo sélectionnée.</p>
+
+<label>Ajouter une musique</label>
+<input id="music" type="file" accept="audio/*">
+
+<label>Durée par photo (secondes)</label>
+<input id="duration" type="number" min="2" max="15" value="4">
+</section>
+
+<section class="card">
+<h2>2. Prévisualisation</h2>
+<canvas id="canvas" width="1280" height="720"></canvas>
+<button id="preview">Voir ma vidéo</button>
+</section>
+
+<section class="card">
+<h2>3. Création vidéo</h2>
+<button id="create">CRÉER MA VIDÉO</button>
+<p id="status">Prêt à créer.</p>
+<a id="download" hidden>Télécharger ma vidéo</a>
+</section>
+</main>
+
+<footer>AFRICA VIDEO STUDIO © 2026</footer>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const photos=document.getElementById("photos");
+const music=document.getElementById("music");
+const status=document.getElementById("status");
+let images=[],busy=false;
+
+photos.onchange=()=>{
+ images=[];
+ [...photos.files].forEach(file=>{
+  const img=new Image();
+  img.src=URL.createObjectURL(file);
+  images.push(img);
+ });
+ document.getElementById("count").textContent=
+ images.length+" photo(s) sélectionnée(s).";
+};
+
+function draw(img){
+ const w=canvas.width,h=canvas.height;
+ ctx.fillStyle="#101827";
+ ctx.fillRect(0,0,w,h);
+ const scale=Math.max(w/img.width,h/img.height);
+ const iw=img.width*scale,ih=img.height*scale;
+ ctx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
+ const gradient=ctx.createLinearGradient(0,450,0,720);
+ gradient.addColorStop(0,"transparent");
+ gradient.addColorStop(1,"rgba(0,0,0,.9)");
+ ctx.fillStyle=gradient;
+ ctx.fillRect(0,0,w,h);
+ ctx.fillStyle="white";
+ ctx.textAlign="center";
+ ctx.font="bold 55px Arial";
+ ctx.fillText(document.getElementById("title").value||"AFRICA VIDEO STUDIO",640,650,1100);
+ ctx.fillStyle="#f4bd48";
+ ctx.font="bold 22px Arial";
+ ctx.fillText("AFRICA VIDEO STUDIO",640,45);
+}
+
+document.getElementById("preview").onclick=()=>{
+ if(!images.length)return alert("Importe des photos.");
+ if(!images[0].complete)return alert("Attends le chargement des photos.");
+ draw(images[0]);
+};
+
+document.getElementById("create").onclick=async()=>{
+ if(busy)return;
+ if(!images.length)return alert("Importe au moins une photo.");
+ if(!canvas.captureStream||!window.MediaRecorder)
+ return alert("Navigateur incompatible avec l'export vidéo.");
+
+ busy=true;
+ const button=document.getElementById("create");
+ button.disabled=true;
+ let audioContext=null,audio=null,audioUrl=null;
+ let stream=null;
+
+ try{
+  for(const img of images){
+   await new Promise((resolve,reject)=>{
+    if(img.complete&&img.naturalWidth)return resolve();
+    img.onload=resolve;
+    img.onerror=reject;
+   });
+  }
+
+  stream=canvas.captureStream(30);
+
+  if(music.files[0]){
+   audioContext=new AudioContext();
+   await audioContext.resume();
+   audio=new Audio();
+   audioUrl=URL.createObjectURL(music.files[0]);
+   audio.src=audioUrl;
+   audio.loop=true;
+   const source=audioContext.createMediaElementSource(audio);
+   const destination=audioContext.createMediaStreamDestination();
+   source.connect(destination);
+   destination.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+   await audio.play();
+  }
+
+  const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
+  const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+  const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onstop=()=>{
+   const blob=new Blob(chunks,{type:"video/webm"});
+   const url=URL.createObjectURL(blob);
+   const link=document.getElementById("download");
+   link.href=url;
+   link.download="africa-video-studio.webm";
+   link.hidden=false;
+   link.textContent="⬇ Télécharger ma vidéo";
+   status.textContent="Vidéo créée avec succès !";
+   stream.getTracks().forEach(t=>t.stop());
+   if(audio)audio.pause();
+   if(audioContext)audioContext.close();
+   if(audioUrl)URL.revokeObjectURL(audioUrl);
+   busy=false;
+   button.disabled=false;
+  };
+
+  recorder.onerror=()=>{
+   status.textContent="Erreur d'enregistrement.";
+   stream.getTracks().forEach(t=>t.stop());
+   if(audio)audio.pause();
+   if(audioContext)audioContext.close();
+   if(audioUrl)URL.revokeObjectURL(audioUrl);
+   busy=false;
+   button.disabled=false;
+  };
+
+  recorder.start();
+  const seconds=Math.max(2,Math.min(15,Number(document.getElementById("duration").value)||4));
+
+  for(let i=0;i<images.length;i++){
+   const start=performance.now();
+   while(performance.now()-start<seconds*1000){
+    draw(images[i]);
+    status.textContent="Création : photo "+(i+1)+"/"+images.length;
+    await new Promise(r=>setTimeout(r,40));
+   }
+  }
+  recorder.stop();
+
+ }catch(error){
+  console.error(error);
+  status.textContent="Erreur : "+error.message;
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(audio)audio.pause();
+  if(audioContext)await audioContext.close();
+  if(audioUrl)URL.revokeObjectURL(audioUrl);
+  busy=false;
+  button.disabled=false;
+ }
+};
+</script>
+</body>
+  </html>
+  
